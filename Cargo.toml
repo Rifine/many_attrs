@@ -7,6 +7,7 @@ description = "Declare several structs, enums or functions sharing one set of ou
 license = "MIT OR Apache-2.0"
 keywords = ["macro", "derive", "attributes", "boilerplate"]
 categories = ["rust-patterns", "development-tools"]
+repository = "https://github.com/Rifine/many_attrs"
 
 [lib]
 proc-macro = true
