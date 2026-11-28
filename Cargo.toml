@@ -1,6 +1,6 @@
 [package]
 name = "many_attrs"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 rust-version = "1.85"
 description = "Declare several structs, enums or functions sharing one set of outer attributes."

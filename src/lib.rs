@@ -3,21 +3,21 @@
 
 use proc_macro::TokenStream;
 use quote::quote;
-use syn::{Attribute, Item, parse::Parse, parse_macro_input};
+use syn::{Attribute, Ident, Item, Token, Visibility, parse::Parse, parse_macro_input};
 
 #[doc = include_str!("../docs/share_attrs.md")]
 #[proc_macro]
 pub fn share_attrs(input: TokenStream) -> TokenStream {
-    let Input { items } = parse_macro_input!(input as Input);
+    let ShareAttrsInput { items } = parse_macro_input!(input as ShareAttrsInput);
 
     quote! { #(#items)* }.into()
 }
 
-struct Input {
+struct ShareAttrsInput {
     items: Vec<Item>,
 }
 
-impl Parse for Input {
+impl Parse for ShareAttrsInput {
     fn parse(input: syn::parse::ParseStream) -> syn::Result<Self> {
         let mut common_attrs: Vec<Attribute> = input.call(Attribute::parse_inner)?;
 
@@ -45,10 +45,11 @@ fn parse_item(input: syn::parse::ParseStream, common_attrs: &[Attribute]) -> syn
                     item.attrs = $common_attrs.iter().cloned().chain(item.attrs).collect();
                     Item::$variant(item)
                 },)*
-                unknown => return Err(syn::Error::new_spanned(
-                    unknown,
-                    "unsupported item kind",
-                )),
+// Unsupported item kind: pass it through *without* merging
+// attributes. We cannot emit a warning from a stable proc-macro
+// (`proc_macro::Diagnostic` is nightly-only), so silence is the
+// least-surprising choice — the user's code still compiles.
+                unknown => unknown,
             }
         };
     }
@@ -69,4 +70,60 @@ fn parse_item(input: syn::parse::ParseStream, common_attrs: &[Attribute]) -> syn
         Use,
     );
     Ok(item)
+}
+
+#[doc = include_str!("../docs/alias_attrs.md")]
+#[proc_macro]
+pub fn alias_attrs(input: TokenStream) -> TokenStream {
+    let input = parse_macro_input!(input as AliasAttrsInput);
+
+    let aliases = input.aliases.into_iter().map(|Alias { vis, attrs, name }| {
+        
+        let export = matches!(vis, Visibility::Public(_))
+            .then(|| quote! { #[macro_export] });
+        
+        quote! {
+            #export
+            macro_rules! #name {
+                ($($item:item)*) => {
+                    $(
+                        #(#attrs)*
+                        $item
+                    )
+                }
+            }
+        }
+    });
+
+    quote! {
+        #(#aliases)*
+    }
+    .into()
+}
+
+struct AliasAttrsInput {
+    aliases: Vec<Alias>,
+}
+
+struct Alias {
+    vis: Visibility,
+    attrs: Vec<Attribute>,
+    name: Ident,
+}
+
+impl Parse for AliasAttrsInput {
+    fn parse(input: syn::parse::ParseStream) -> syn::Result<Self> {
+        let mut aliases = Vec::new();
+
+        while !input.is_empty() {
+            aliases.push(Alias {
+                vis: input.parse()?,
+                attrs: input.call(Attribute::parse_outer)?,
+                name: input.parse()?,
+            });
+            let _: Token![;] = input.parse()?;
+        }
+
+        Ok(Self { aliases })
+    }
 }
